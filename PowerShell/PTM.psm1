@@ -144,52 +144,96 @@ function Invoke-PTMProfile {
     [void](Read-Host 'Press Enter to return to PTM')
 }
 
+function Quote-PTMArgument {
+    param([string]$Value)
+    if ($Value -notmatch '[\s"]') { return $Value }
+    return '"' + ($Value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+}
+
+function Start-PTMDashboard {
+    if (-not $env:WT_SESSION) {
+        throw 'PTM Dashboard must be launched from Windows Terminal. Open Windows Terminal, import PTM, then run ptm.'
+    }
+    $wtCommand = Get-Command wt.exe -ErrorAction SilentlyContinue
+    if (-not $wtCommand) { throw 'wt.exe was not found. Enable the Windows Terminal app execution alias.' }
+
+    $dashboard = Join-Path $PSScriptRoot 'PTM.Dashboard.ps1'
+    if (-not (Test-Path -LiteralPath $dashboard)) { throw "PTM dashboard script is missing: $dashboard" }
+
+    $shell = (Get-Process -Id $PID).Path
+    if ([string]::IsNullOrWhiteSpace($shell)) {
+        if ($PSVersionTable.PSEdition -eq 'Core') { $shell = 'pwsh.exe' }
+        else { $shell = 'powershell.exe' }
+    }
+
+    $arguments = @(
+        '-w','0','split-pane','-V','-s','0.62',
+        '--title','PTM','--tabColor','#168BFF','--suppressApplicationTitle',
+        $shell,'-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$dashboard
+    )
+    $argumentLine = ($arguments | ForEach-Object { Quote-PTMArgument ([string]$_) }) -join ' '
+    Start-Process -FilePath $wtCommand.Source -ArgumentList $argumentLine | Out-Null
+}
+
 function Start-PTM {
     [CmdletBinding()]
     param(
-        [ValidateSet('Default','CLI','Config')]
+        [ValidateSet('Default','Dashboard','CLI','Config')]
         [string]$Mode = 'Default',
+        [switch]$Dashboard,
         [switch]$CLI,
         [switch]$Config
     )
 
     $selectedSwitches = @(
+        if ($Dashboard) { 'Dashboard' }
         if ($CLI) { 'CLI' }
         if ($Config) { 'Config' }
     )
     if ($selectedSwitches.Count -gt 1) {
-        throw 'Choose only one of -CLI or -Config.'
+        throw 'Choose only one of -Dashboard, -CLI, or -Config.'
     }
     if ($selectedSwitches.Count -eq 1) {
         if ($Mode -ne 'Default') {
-            throw 'Do not combine -Mode with -CLI or -Config.'
+            throw 'Do not combine -Mode with -Dashboard, -CLI, or -Config.'
         }
         $Mode = $selectedSwitches[0]
-    }
-
-    # PTM is hosted in the current terminal tab. Keep the tab title set to PTM.
-    try {
-        $Host.UI.RawUI.WindowTitle = 'PTM'
-    } catch {
-        # Some hosts do not expose a writable window title.
-    }
-    try {
-        [Console]::Write(([char]27) + ']0;PTM' + [char]7)
-    } catch {
-        # The title escape sequence is best-effort for terminal hosts.
     }
 
     if ($Mode -eq 'Config') {
         if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
             New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null
         }
+        Write-Host 'Default interface:' -ForegroundColor Cyan
+        Write-Host '  [D] Dashboard in a Windows Terminal split pane'
+        Write-Host '  [C] Legacy terminal menu'
+        $choice = Read-Host 'Choose D or C'
+        if ($choice -match '^(d|dashboard)$') { $defaultMode = 'Dashboard' }
+        elseif ($choice -match '^(c|cli)$') { $defaultMode = 'CLI' }
+        else { Write-Warning 'No change made.'; return }
         [System.IO.File]::WriteAllText(
             $script:PTMSettingsFile,
-            (ConvertTo-Json -InputObject @{ DefaultMode = 'CLI' }),
+            (ConvertTo-Json -InputObject @{ DefaultMode = $defaultMode }),
             (New-Object System.Text.UTF8Encoding($false))
         )
-        Write-Host 'PTM is configured to run inside the current terminal tab.' -ForegroundColor Green
-        Write-Host ('Profiles: ' + $script:PTMDataFile) -ForegroundColor DarkGray
+        Write-Host ('PTM default interface set to ' + $defaultMode) -ForegroundColor Green
+        return
+    }
+
+    if ($Mode -eq 'Default') {
+        $Mode = 'Dashboard'
+        if (Test-Path -LiteralPath $script:PTMSettingsFile) {
+            try {
+                $settings = Get-Content -LiteralPath $script:PTMSettingsFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                if ($settings.DefaultMode -in @('Dashboard','CLI')) { $Mode = [string]$settings.DefaultMode }
+            } catch {
+                Write-Warning 'PTM settings could not be read. Falling back to Dashboard.'
+            }
+        }
+    }
+
+    if ($Mode -eq 'Dashboard') {
+        Start-PTMDashboard
         return
     }
 
@@ -203,7 +247,6 @@ function Start-PTM {
         elseif ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = $script:PTMProfiles.Count - 1 }
         Show-PTMHeader -Index $script:PTMSelected
         Write-Host 'Up/Down Select | N New | E Edit | D Delete | L Load | R Run | Q Exit' -ForegroundColor Green
-        Write-Host 'PTM runs in this Windows Terminal tab. No separate window is opened.' -ForegroundColor DarkGray
         $key = [Console]::ReadKey($true)
         switch ($key.Key) {
             'UpArrow' {
@@ -246,7 +289,6 @@ function Start-PTM {
     }
     Clear-Host
 }
-
 
 function Get-PTMProfile {
     [CmdletBinding()]
