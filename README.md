@@ -1,37 +1,30 @@
 # PowerShell Tab Manager (PTM)
 
-PTM is a companion panel for managing saved working setups in real PowerShell sessions.
+PTM is an **interactive PowerShell module**. It runs in the current terminal and does not launch a standalone application or another window.
 
-## Features in this implementation
+## Requirements
 
-- WPF companion panel; it does not replace or imitate the terminal.
-- Windows Terminal and classic elevated Windows PowerShell support through the same companion panel.
-- Create, edit, delete, and search saved headers.
-- Explicit **Load into session** and **Run script** actions. Load executes in the current PowerShell scope; Run invokes the script in a child scope.
-- Adjustable sidebar width and independent header-card width and height.
-- Collapse to a narrow rail and restore it; Ctrl+Shift+Space toggles the panel while PTM has keyboard focus.
-- Local JSON storage under the user's LocalAppData folder, with backup recovery.
-- PowerShell module registers sessions and receives queued requests at the next prompt. Requests are isolated per registered session.
+- Windows PowerShell 5.1 or PowerShell 7+
+- Windows Terminal or classic PowerShell console
+- No .NET SDK, WPF, or external runtime
 
-## Build
-
-Requires Windows 10/11 and the **.NET 10 SDK**.
-
-    dotnet build .\src\PTM\PTM.csproj --configuration Release
-    dotnet run --project .\src\PTM\PTM.csproj
-
-## Connect a shell
-
-In each PowerShell session, including an elevated classic console, run:
+## Run from a clone
 
     Import-Module .\PowerShell\PTM.psm1 -Force
+    ptm
 
-Choose the detected session in PTM, select a profile, then explicitly load or run it. The request is handled at the next PowerShell prompt. PTM itself does not need Administrator privileges.
+Keys: Up/Down select; N create; E edit; D delete; L load into the current PowerShell scope; R run in a child scope; Q exit.
 
-## Current limitations
+When editing code, enter one line at a time and type .end on a line by itself to finish. Profiles are automatically saved to %LOCALAPPDATA%\PTM\profiles.json with a backup copy.
 
-- The panel is a separate companion window, not an injected Windows Terminal sidebar. Windows Terminal has no public arbitrary-sidebar extension API.
-- The hide shortcut currently works while PTM has keyboard focus; it is not a system-wide hotkey.
-- Requests are processed at the next prompt, not while another command is running.
-- Session registration currently lasts for the shell session and is not yet automatically cleaned up when the shell exits.
-- Real Windows build and integration testing is required before treating the first release as production-ready.
+## Load automatically
+
+Add this to your PowerShell profile:
+
+    Import-Module 'C:\Path\To\PowerShellTabManager\PowerShell\PTM.psm1'
+
+Then run ptm when needed.
+
+## Important boundary
+
+PTM manages saved command groups ("headers"), not native Windows Terminal tabs. PowerShell has no supported public API to inject arbitrary native tabs or sidebars into Windows Terminal. PTM's interactive menu is rendered inside the active terminal.
