@@ -6,7 +6,9 @@ $script:PTMProfiles = @()
 $script:PTMSelected = 0
 
 function Initialize-PTMStore {
-    if (-not (Test-Path -LiteralPath $script:PTMRoot)) { New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
+        New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null
+    }
     if (Test-Path -LiteralPath $script:PTMDataFile) {
         try {
             $loaded = Get-Content -LiteralPath $script:PTMDataFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
@@ -14,30 +16,49 @@ function Initialize-PTMStore {
         } catch {
             $backup = $script:PTMDataFile + '.bak'
             if (Test-Path -LiteralPath $backup) {
-                try { $loaded = Get-Content -LiteralPath $backup -Raw | ConvertFrom-Json -ErrorAction Stop; $script:PTMProfiles = @($loaded); Write-Warning 'PTM restored profiles from backup.' }
-                catch { $script:PTMProfiles = @() }
-            } else { $script:PTMProfiles = @() }
+                try {
+                    $loaded = Get-Content -LiteralPath $backup -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                    $script:PTMProfiles = @($loaded)
+                    Write-Warning 'PTM restored profiles from backup.'
+                } catch {
+                    throw "PTM data and backup are unreadable. Original error: $($_.Exception.Message)"
+                }
+            } else {
+                throw "PTM data file is unreadable and no backup exists. Original error: $($_.Exception.Message)"
+            }
         }
     }
 }
 
 function Save-PTMStore {
-    if (-not (Test-Path -LiteralPath $script:PTMRoot)) { New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
+        New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null
+    }
     $json = ConvertTo-Json -InputObject @($script:PTMProfiles) -Depth 8
     $temp = $script:PTMDataFile + '.tmp'
-    if (Test-Path -LiteralPath $script:PTMDataFile) { Copy-Item -LiteralPath $script:PTMDataFile -Destination ($script:PTMDataFile + '.bak') -Force }
+    if (Test-Path -LiteralPath $script:PTMDataFile) {
+        Copy-Item -LiteralPath $script:PTMDataFile -Destination ($script:PTMDataFile + '.bak') -Force
+    }
     [System.IO.File]::WriteAllText($temp, $json, (New-Object System.Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $temp -Destination $script:PTMDataFile -Force
 }
 
 function Read-PTMContent {
-    param([string[]]$InitialLines = @())
+    param([string]$InitialContent = '')
     Write-Host ''
     Write-Host 'Enter PowerShell code. Type .end on a line by itself to finish.' -ForegroundColor Cyan
-    foreach ($line in $InitialLines) { Write-Host $line -ForegroundColor DarkGray }
+    if (-not [string]::IsNullOrEmpty($InitialContent)) {
+        Write-Host 'Existing content is shown below. Re-enter it to replace, or type .end immediately to keep it.' -ForegroundColor DarkGray
+        Write-Host $InitialContent -ForegroundColor DarkGray
+    }
     $lines = New-Object System.Collections.Generic.List[string]
-    while ($true) { $line = Read-Host 'code'; if ($line -ceq '.end') { break }; $lines.Add($line) }
-    return ,$lines.ToArray()
+    while ($true) {
+        $line = Read-Host 'code'
+        if ($line -ceq '.end') { break }
+        $lines.Add($line)
+    }
+    if ($lines.Count -eq 0 -and -not [string]::IsNullOrEmpty($InitialContent)) { return $InitialContent }
+    return ($lines -join [Environment]::NewLine)
 }
 
 function Edit-PTMProfile {
@@ -48,19 +69,26 @@ function Edit-PTMProfile {
     if (-not [string]::IsNullOrWhiteSpace($name)) { $Profile.Name = $name.Trim() }
     $dir = Read-Host ("Working directory [{0}]" -f $Profile.WorkingDirectory)
     if (-not [string]::IsNullOrWhiteSpace($dir)) { $Profile.WorkingDirectory = $dir.Trim() }
-    $oldLines = @()
-    if ($Profile.Content) { $oldLines = ([string]$Profile.Content -split "\r?\n") }
-    $newLines = Read-PTMContent -InitialLines $oldLines
-    if ($newLines.Count -gt 0) { $Profile.Content = ($newLines -join [Environment]::NewLine) }
-    elseif ($oldLines.Count -eq 0) { $Profile.Content = '' }
+    $Profile.Content = Read-PTMContent -InitialContent ([string]$Profile.Content)
     $Profile.UpdatedAt = (Get-Date).ToString('o')
     Save-PTMStore
 }
 
 function New-PTMProfile {
-    $profile = [pscustomobject]@{ Id=[guid]::NewGuid().ToString('N'); Name='New header'; Content=''; WorkingDirectory=''; CreatedAt=(Get-Date).ToString('o'); UpdatedAt=(Get-Date).ToString('o') }
+    $profile = [pscustomobject]@{
+        Id = [guid]::NewGuid().ToString('N')
+        Name = 'New header'
+        Content = ''
+        WorkingDirectory = ''
+        CreatedAt = (Get-Date).ToString('o')
+        UpdatedAt = (Get-Date).ToString('o')
+    }
     Edit-PTMProfile -Profile $profile
-    if (-not [string]::IsNullOrWhiteSpace($profile.Name)) { $script:PTMProfiles += $profile; $script:PTMSelected = $script:PTMProfiles.Count - 1; Save-PTMStore }
+    if (-not [string]::IsNullOrWhiteSpace($profile.Name)) {
+        $script:PTMProfiles += $profile
+        $script:PTMSelected = $script:PTMProfiles.Count - 1
+        Save-PTMStore
+    }
 }
 
 function Show-PTMHeader {
@@ -68,182 +96,136 @@ function Show-PTMHeader {
     Clear-Host
     Write-Host 'POWER SHELL TAB MANAGER' -ForegroundColor Cyan
     Write-Host ('-' * 58) -ForegroundColor DarkGray
-    if ($script:PTMProfiles.Count -eq 0) { Write-Host 'No saved headers. Press N to create one.' -ForegroundColor Yellow; return }
-    for ($i=0; $i -lt $script:PTMProfiles.Count; $i++) {
-        $p = $script:PTMProfiles[$i]
-        if ($i -eq $Index) { Write-Host (' > ' + $p.Name) -ForegroundColor Black -BackgroundColor Cyan }
-        else { Write-Host ('   ' + $p.Name) -ForegroundColor Gray }
-        if ($p.WorkingDirectory) { Write-Host ('     ' + $p.WorkingDirectory) -ForegroundColor DarkGray }
+    if ($script:PTMProfiles.Count -eq 0) {
+        Write-Host 'No saved headers. Press N to create one.' -ForegroundColor Yellow
+        return
+    }
+    for ($i = 0; $i -lt $script:PTMProfiles.Count; $i++) {
+        $item = $script:PTMProfiles[$i]
+        if ($i -eq $Index) {
+            Write-Host (' > ' + $item.Name) -ForegroundColor Black -BackgroundColor Cyan
+        } else {
+            Write-Host ('   ' + $item.Name) -ForegroundColor Gray
+        }
+        if ($item.WorkingDirectory) { Write-Host ('     ' + $item.WorkingDirectory) -ForegroundColor DarkGray }
     }
     Write-Host ('-' * 58) -ForegroundColor DarkGray
     Write-Host ('Selected: ' + $script:PTMProfiles[$Index].Name) -ForegroundColor Yellow
 }
 
+function Invoke-PTMProfile {
+    param(
+        [Parameter(Mandatory = $true)]$Profile,
+        [switch]$Load
+    )
+    if ($Profile.WorkingDirectory) {
+        if (Test-Path -LiteralPath $Profile.WorkingDirectory -PathType Container) {
+            Set-Location -LiteralPath $Profile.WorkingDirectory
+        } else {
+            Write-Warning ("Working directory does not exist: {0}" -f $Profile.WorkingDirectory)
+            return
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$Profile.Content)) {
+        Write-Warning 'This header has no commands.'
+        return
+    }
+    try {
+        $code = [scriptblock]::Create([string]$Profile.Content)
+        if ($Load) {
+            & $code
+            Write-Host 'Commands executed. Note: PowerShell function scope prevents this command from importing definitions into the caller scope.' -ForegroundColor Yellow
+        } else {
+            & $code
+            Write-Host 'Script finished.' -ForegroundColor Green
+        }
+    } catch {
+        Write-Host ("Execution error: {0}" -f $_.Exception.Message) -ForegroundColor Red
+    }
+    [void](Read-Host 'Press Enter to return to PTM')
+}
+
 function Start-PTM {
     [CmdletBinding()]
     param([ValidateSet('Default','CLI','GUI','Config')][string]$Mode = 'Default')
+
     if ($Mode -eq 'Config') {
         $choice = Read-Host 'Default interface: [G]UI or [C]LI'
-        if ($choice -match '^(g|gui)
-    $running = $true
-    while ($running) {
-        if ($script:PTMProfiles.Count -eq 0) { $script:PTMSelected = 0 }
-        elseif ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = $script:PTMProfiles.Count - 1 }
-        Show-PTMHeader -Index $script:PTMSelected
-        Write-Host 'Up/Down Select | N New | E Edit | D Delete | L Load | R Run | Q Exit' -ForegroundColor Green
-        Write-Host 'Load: current scope (dot-source) | Run: child scope' -ForegroundColor DarkGray
-        $key = [Console]::ReadKey($true)
-        switch ($key.Key) {
-            'UpArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected - 1 + $script:PTMProfiles.Count) % $script:PTMProfiles.Count } }
-            'DownArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected + 1) % $script:PTMProfiles.Count } }
-            'N' { New-PTMProfile }
-            'E' { if ($script:PTMProfiles.Count -gt 0) { Edit-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected] } }
-            'D' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    $confirm = Read-Host ("Delete '{0}'? [y/N]" -f $p.Name)
-                    if ($confirm -match '^(y|yes)$') {
-                        $script:PTMProfiles = @($script:PTMProfiles | Where-Object { $_.Id -ne $p.Id })
-                        if ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = [Math]::Max(0, $script:PTMProfiles.Count - 1) }
-                        Save-PTMStore
-                    }
-                }
-            }
-            'L' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); . $code; Write-Host ''; Write-Host 'Loaded into current PowerShell scope.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
-                }
-            }
-            'R' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); & $code; Write-Host ''; Write-Host 'Script finished.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
-                }
-            }
-            'Q' { $running = $false }
-        }
-    }
-    Clear-Host
-}
-
-function Get-PTMProfile {
-    [CmdletBinding()]
-    param([string]$Name)
-    if ($Name) { $script:PTMProfiles | Where-Object { $_.Name -like "*$Name*" } } else { $script:PTMProfiles }
-}
-
-Initialize-PTMStore
-Set-Alias -Name ptm -Value Start-PTM -Scope Global
-Export-ModuleMember -Function Start-PTM, Get-PTMProfile -Alias ptm
-) { $Mode = 'GUI' }
-        elseif ($choice -match '^(c|cli)
-    $running = $true
-    while ($running) {
-        if ($script:PTMProfiles.Count -eq 0) { $script:PTMSelected = 0 }
-        elseif ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = $script:PTMProfiles.Count - 1 }
-        Show-PTMHeader -Index $script:PTMSelected
-        Write-Host 'Up/Down Select | N New | E Edit | D Delete | L Load | R Run | Q Exit' -ForegroundColor Green
-        Write-Host 'Load: current scope (dot-source) | Run: child scope' -ForegroundColor DarkGray
-        $key = [Console]::ReadKey($true)
-        switch ($key.Key) {
-            'UpArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected - 1 + $script:PTMProfiles.Count) % $script:PTMProfiles.Count } }
-            'DownArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected + 1) % $script:PTMProfiles.Count } }
-            'N' { New-PTMProfile }
-            'E' { if ($script:PTMProfiles.Count -gt 0) { Edit-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected] } }
-            'D' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    $confirm = Read-Host ("Delete '{0}'? [y/N]" -f $p.Name)
-                    if ($confirm -match '^(y|yes)$') {
-                        $script:PTMProfiles = @($script:PTMProfiles | Where-Object { $_.Id -ne $p.Id })
-                        if ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = [Math]::Max(0, $script:PTMProfiles.Count - 1) }
-                        Save-PTMStore
-                    }
-                }
-            }
-            'L' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); . $code; Write-Host ''; Write-Host 'Loaded into current PowerShell scope.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
-                }
-            }
-            'R' {
-                if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); & $code; Write-Host ''; Write-Host 'Script finished.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
-                }
-            }
-            'Q' { $running = $false }
-        }
-    }
-    Clear-Host
-}
-
-function Get-PTMProfile {
-    [CmdletBinding()]
-    param([string]$Name)
-    if ($Name) { $script:PTMProfiles | Where-Object { $_.Name -like "*$Name*" } } else { $script:PTMProfiles }
-}
-
-Initialize-PTMStore
-Set-Alias -Name ptm -Value Start-PTM -Scope Global
-Export-ModuleMember -Function Start-PTM, Get-PTMProfile -Alias ptm
-) { $Mode = 'CLI' }
+        if ($choice -match '^(g|gui)$') { $Mode = 'GUI' }
+        elseif ($choice -match '^(c|cli)$') { $Mode = 'CLI' }
         else { Write-Warning 'No change made.'; return }
-        if (-not (Test-Path -LiteralPath $script:PTMRoot)) { New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null }
-        [System.IO.File]::WriteAllText($script:PTMSettingsFile, (ConvertTo-Json -InputObject @{ DefaultMode = $Mode }), (New-Object System.Text.UTF8Encoding($false)))
+        if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
+            New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null
+        }
+        [System.IO.File]::WriteAllText(
+            $script:PTMSettingsFile,
+            (ConvertTo-Json -InputObject @{ DefaultMode = $Mode }),
+            (New-Object System.Text.UTF8Encoding($false))
+        )
         Write-Host ('PTM default interface set to ' + $Mode) -ForegroundColor Green
         return
     }
+
     if ($Mode -eq 'Default') {
+        $Mode = 'CLI'
         if (Test-Path -LiteralPath $script:PTMSettingsFile) {
-            try { $settings = Get-Content -LiteralPath $script:PTMSettingsFile -Raw | ConvertFrom-Json; if ($settings.DefaultMode -in @('CLI','GUI')) { $Mode = $settings.DefaultMode } else { $Mode = 'CLI' } }
-            catch { $Mode = 'CLI' }
-        } else { $Mode = 'CLI' }
+            try {
+                $settings = Get-Content -LiteralPath $script:PTMSettingsFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                if ($settings.DefaultMode -in @('CLI','GUI')) { $Mode = [string]$settings.DefaultMode }
+            } catch {
+                Write-Warning 'PTM settings could not be read. Falling back to CLI.'
+            }
+        }
     }
-    if ($Mode -eq 'GUI') { Show-PTMGui; return }
+
+    if ($Mode -eq 'GUI') {
+        Show-PTMGui
+        return
+    }
     if (-not [Environment]::UserInteractive) { throw 'PTM requires an interactive terminal.' }
+
     $running = $true
     while ($running) {
         if ($script:PTMProfiles.Count -eq 0) { $script:PTMSelected = 0 }
         elseif ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = $script:PTMProfiles.Count - 1 }
         Show-PTMHeader -Index $script:PTMSelected
         Write-Host 'Up/Down Select | N New | E Edit | D Delete | L Load | R Run | Q Exit' -ForegroundColor Green
-        Write-Host 'Load: current scope (dot-source) | Run: child scope' -ForegroundColor DarkGray
+        Write-Host 'Load and Run execute the selected saved command group.' -ForegroundColor DarkGray
         $key = [Console]::ReadKey($true)
         switch ($key.Key) {
-            'UpArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected - 1 + $script:PTMProfiles.Count) % $script:PTMProfiles.Count } }
-            'DownArrow' { if ($script:PTMProfiles.Count -gt 0) { $script:PTMSelected = ($script:PTMSelected + 1) % $script:PTMProfiles.Count } }
+            'UpArrow' {
+                if ($script:PTMProfiles.Count -gt 0) {
+                    $script:PTMSelected = ($script:PTMSelected - 1 + $script:PTMProfiles.Count) % $script:PTMProfiles.Count
+                }
+            }
+            'DownArrow' {
+                if ($script:PTMProfiles.Count -gt 0) {
+                    $script:PTMSelected = ($script:PTMSelected + 1) % $script:PTMProfiles.Count
+                }
+            }
             'N' { New-PTMProfile }
-            'E' { if ($script:PTMProfiles.Count -gt 0) { Edit-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected] } }
+            'E' {
+                if ($script:PTMProfiles.Count -gt 0) { Edit-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected] }
+            }
             'D' {
                 if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    $confirm = Read-Host ("Delete '{0}'? [y/N]" -f $p.Name)
+                    $item = $script:PTMProfiles[$script:PTMSelected]
+                    $confirm = Read-Host ("Delete '{0}'? [y/N]" -f $item.Name)
                     if ($confirm -match '^(y|yes)$') {
-                        $script:PTMProfiles = @($script:PTMProfiles | Where-Object { $_.Id -ne $p.Id })
-                        if ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = [Math]::Max(0, $script:PTMProfiles.Count - 1) }
+                        $script:PTMProfiles = @($script:PTMProfiles | Where-Object { $_.Id -ne $item.Id })
+                        $script:PTMSelected = [Math]::Max(0, [Math]::Min($script:PTMSelected, $script:PTMProfiles.Count - 1))
                         Save-PTMStore
                     }
                 }
             }
             'L' {
                 if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); . $code; Write-Host ''; Write-Host 'Loaded into current PowerShell scope.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
+                    Invoke-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected] -Load
                 }
             }
             'R' {
                 if ($script:PTMProfiles.Count -gt 0) {
-                    $p = $script:PTMProfiles[$script:PTMSelected]
-                    if ($p.WorkingDirectory -and (Test-Path -LiteralPath $p.WorkingDirectory -PathType Container)) { Set-Location -LiteralPath $p.WorkingDirectory }
-                    if ($p.Content) { $code = [scriptblock]::Create([string]$p.Content); & $code; Write-Host ''; Write-Host 'Script finished.' -ForegroundColor Green; [void](Read-Host 'Press Enter to return to PTM') }
+                    Invoke-PTMProfile -Profile $script:PTMProfiles[$script:PTMSelected]
                 }
             }
             'Q' { $running = $false }
@@ -255,7 +237,11 @@ Export-ModuleMember -Function Start-PTM, Get-PTMProfile -Alias ptm
 function Get-PTMProfile {
     [CmdletBinding()]
     param([string]$Name)
-    if ($Name) { $script:PTMProfiles | Where-Object { $_.Name -like "*$Name*" } } else { $script:PTMProfiles }
+    if ($Name) {
+        $script:PTMProfiles | Where-Object { $_.Name -like "*$Name*" }
+    } else {
+        $script:PTMProfiles
+    }
 }
 
 Initialize-PTMStore
