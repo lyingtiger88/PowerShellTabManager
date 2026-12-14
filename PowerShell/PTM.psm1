@@ -178,27 +178,30 @@ function Start-PTMDashboard {
 function Start-PTM {
     [CmdletBinding()]
     param(
-        [ValidateSet('Default','Dashboard','CLI','Config')]
+        [ValidateSet('Default','Dashboard','GUI','CLI','Config')]
         [string]$Mode = 'Default',
         [switch]$Dashboard,
+        [switch]$GUI,
         [switch]$CLI,
         [switch]$Config
     )
 
     $selectedSwitches = @(
-        if ($Dashboard) { 'Dashboard' }
+        if ($Dashboard -or $GUI) { 'Dashboard' }
         if ($CLI) { 'CLI' }
         if ($Config) { 'Config' }
     )
     if ($selectedSwitches.Count -gt 1) {
-        throw 'Choose only one of -Dashboard, -CLI, or -Config.'
+        throw 'Choose only one of -GUI/-Dashboard, -CLI, or -Config.'
     }
     if ($selectedSwitches.Count -eq 1) {
         if ($Mode -ne 'Default') {
-            throw 'Do not combine -Mode with -Dashboard, -CLI, or -Config.'
+            throw 'Do not combine -Mode with -GUI/-Dashboard, -CLI, or -Config.'
         }
         $Mode = $selectedSwitches[0]
     }
+
+    if ($Mode -eq 'GUI') { $Mode = 'Dashboard' }
 
     if ($Mode -eq 'Config') {
         if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
