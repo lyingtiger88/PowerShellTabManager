@@ -1,11 +1,28 @@
 # PTM Design
 
-PTM is an in-process PowerShell module. It has no standalone WPF app, companion process, or file-queue bridge.
+PTM is an in-process PowerShell module with two user interfaces over one shared profile store.
 
-The ptm command opens a keyboard-driven terminal menu. Arrow keys select saved command groups. N/E/D create, edit, and delete. L dot-sources code into the current PowerShell scope. R invokes it in a child scope. Q returns to the original prompt.
+## Architecture
 
-Profiles are JSON in %LOCALAPPDATA%\PTM\profiles.json. Before replacement, the previous file is copied to profiles.json.bak. Writes use a temporary file followed by a move.
+- Core module: profile lifecycle, JSON persistence, backup handling, and script execution.
+- CLI: keyboard-driven terminal interface.
+- GUI: WPF window loaded by the module in the current PowerShell process; no companion executable or IPC bridge.
+- Shared storage: %LOCALAPPDATA%\PTM\profiles.json and profiles.json.bak.
+- Interface preference: %LOCALAPPDATA%\PTM\settings.json.
 
-The module targets Windows PowerShell 5.1 and PowerShell 7+ and avoids WPF and .NET SDK dependencies.
+## Commands
 
-PTM manages saved command groups, not native terminal tabs. Arbitrary custom UI cannot be injected into Windows Terminal through a public PowerShell extension API.
+- ptm: launch the configured default interface (CLI by default).
+- ptm -CLI: launch terminal interface.
+- ptm -GUI: launch WPF interface.
+- ptm -Config: select and persist the default interface.
+
+The GUI supports selecting, creating, editing, saving, deleting, and running saved command groups. The CLI retains keyboard navigation and its create/edit/delete/load/run workflow.
+
+## Compatibility
+
+The CLI targets Windows PowerShell 5.1 and PowerShell 7+. WPF is Windows-only and requires the Windows .NET desktop components available to the PowerShell host. PTM remains a module, not a standalone application.
+
+## Scope boundary
+
+PTM manages saved command groups, not native Windows Terminal tabs. There is no supported public PowerShell extension API for injecting arbitrary native tabs or sidebars into Windows Terminal.
