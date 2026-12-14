@@ -1,39 +1,36 @@
 # PowerShell Tab Manager (PTM)
 
-PTM is an interactive PowerShell module with two selectable interfaces. It remains a PowerShell module; the graphical window is hosted in-process and is not a separate companion application.
+PTM is a PowerShell module that provides an interactive command-group manager directly inside the current PowerShell / Windows Terminal tab.
 
 ## Requirements
 
 - Windows PowerShell 5.1 or PowerShell 7+
-- Windows for the WPF graphical interface
-- Terminal/console for the CLI interface
+- An interactive terminal
 - No .NET SDK or external runtime installation
 
-## Install and run from a clone
+## Run
 
     Import-Module .\PowerShell\PTM.psm1 -Force
     ptm
 
-The first run uses the terminal interface by default.
+PTM runs in the current terminal tab, changes that tab's title to **PTM**, and does not open a separate application window.
 
-    ptm -CLI       # terminal interface
-    ptm -GUI       # WPF graphical interface
-    ptm -Config    # choose the default interface
+## Keyboard controls
 
-The selected default is stored in %LOCALAPPDATA%\PTM\settings.json. Profiles are stored in %LOCALAPPDATA%\PTM\profiles.json with a backup copy.
+- Up / Down: select a saved command group
+- N: create a command group
+- E: edit the selected group
+- D: delete the selected group
+- L: execute the selected group in the current PowerShell scope
+- R: run the selected group
+- Q: exit PTM and return to the PowerShell prompt
 
-## Interfaces
+You can also run `ptm -CLI`. The `ptm -Config` command writes the terminal-only default setting.
 
-### GUI
-- Browse saved command groups in the left pane.
-- Create and delete entries.
-- Edit the name, working directory, and full multiline PowerShell script.
-- Save changes and run the selected script.
+## Storage
 
-### CLI
-- Up/Down select; N create; E edit; D delete; L load; R run; Q exit.
-- Enter script lines and type .end on a line by itself to finish editing.
+- Profiles: `%LOCALAPPDATA%\PTM\profiles.json`
+- Settings: `%LOCALAPPDATA%\PTM\settings.json`
+- A backup copy of the profiles file is maintained as `profiles.json.bak`.
 
-## Important boundary
-
-PTM manages saved command groups ("headers"), not native Windows Terminal tabs. PowerShell has no supported public API to inject arbitrary native tabs or sidebars into Windows Terminal. The CLI interface is rendered inside the active terminal. The GUI is a WPF window opened by the module in the same PowerShell process.
+PTM manages saved PowerShell command groups ("headers"). It does not create or inject native Windows Terminal tabs.
