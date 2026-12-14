@@ -1,7 +1,6 @@
 $script:PTMRoot = Join-Path $env:LOCALAPPDATA 'PTM'
 $script:PTMDataFile = Join-Path $script:PTMRoot 'profiles.json'
 $script:PTMSettingsFile = Join-Path $script:PTMRoot 'settings.json'
-. (Join-Path $PSScriptRoot 'PTM.Gui.ps1')
 $script:PTMProfiles = @()
 $script:PTMSelected = 0
 
@@ -148,62 +147,55 @@ function Invoke-PTMProfile {
 function Start-PTM {
     [CmdletBinding()]
     param(
-        [ValidateSet('Default','CLI','GUI','Config')]
+        [ValidateSet('Default','CLI','Config')]
         [string]$Mode = 'Default',
-        [switch]$GUI,
         [switch]$CLI,
         [switch]$Config
     )
 
     $selectedSwitches = @(
-        if ($GUI) { 'GUI' }
         if ($CLI) { 'CLI' }
         if ($Config) { 'Config' }
     )
     if ($selectedSwitches.Count -gt 1) {
-        throw 'Choose only one of -GUI, -CLI, or -Config.'
+        throw 'Choose only one of -CLI or -Config.'
     }
     if ($selectedSwitches.Count -eq 1) {
         if ($Mode -ne 'Default') {
-            throw 'Do not combine -Mode with -GUI, -CLI, or -Config.'
+            throw 'Do not combine -Mode with -CLI or -Config.'
         }
         $Mode = $selectedSwitches[0]
     }
 
+    # PTM is hosted in the current terminal tab. Keep the tab title set to PTM.
+    try {
+        $Host.UI.RawUI.WindowTitle = 'PTM'
+    } catch {
+        # Some hosts do not expose a writable window title.
+    }
+    try {
+        [Console]::Write(([char]27) + ']0;PTM' + [char]7)
+    } catch {
+        # The title escape sequence is best-effort for terminal hosts.
+    }
+
     if ($Mode -eq 'Config') {
-        $choice = Read-Host 'Default interface: [G]UI or [C]LI'
-        if ($choice -match '^(g|gui)$') { $Mode = 'GUI' }
-        elseif ($choice -match '^(c|cli)$') { $Mode = 'CLI' }
-        else { Write-Warning 'No change made.'; return }
         if (-not (Test-Path -LiteralPath $script:PTMRoot)) {
             New-Item -ItemType Directory -Path $script:PTMRoot -Force | Out-Null
         }
         [System.IO.File]::WriteAllText(
             $script:PTMSettingsFile,
-            (ConvertTo-Json -InputObject @{ DefaultMode = $Mode }),
+            (ConvertTo-Json -InputObject @{ DefaultMode = 'CLI' }),
             (New-Object System.Text.UTF8Encoding($false))
         )
-        Write-Host ('PTM default interface set to ' + $Mode) -ForegroundColor Green
+        Write-Host 'PTM is configured to run inside the current terminal tab.' -ForegroundColor Green
+        Write-Host ('Profiles: ' + $script:PTMDataFile) -ForegroundColor DarkGray
         return
     }
 
-    if ($Mode -eq 'Default') {
-        $Mode = 'CLI'
-        if (Test-Path -LiteralPath $script:PTMSettingsFile) {
-            try {
-                $settings = Get-Content -LiteralPath $script:PTMSettingsFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-                if ($settings.DefaultMode -in @('CLI','GUI')) { $Mode = [string]$settings.DefaultMode }
-            } catch {
-                Write-Warning 'PTM settings could not be read. Falling back to CLI.'
-            }
-        }
+    if (-not [Environment]::UserInteractive) {
+        throw 'PTM requires an interactive terminal.'
     }
-
-    if ($Mode -eq 'GUI') {
-        Show-PTMGui
-        return
-    }
-    if (-not [Environment]::UserInteractive) { throw 'PTM requires an interactive terminal.' }
 
     $running = $true
     while ($running) {
@@ -211,7 +203,7 @@ function Start-PTM {
         elseif ($script:PTMSelected -ge $script:PTMProfiles.Count) { $script:PTMSelected = $script:PTMProfiles.Count - 1 }
         Show-PTMHeader -Index $script:PTMSelected
         Write-Host 'Up/Down Select | N New | E Edit | D Delete | L Load | R Run | Q Exit' -ForegroundColor Green
-        Write-Host 'Load and Run execute the selected saved command group.' -ForegroundColor DarkGray
+        Write-Host 'PTM runs in this Windows Terminal tab. No separate window is opened.' -ForegroundColor DarkGray
         $key = [Console]::ReadKey($true)
         switch ($key.Key) {
             'UpArrow' {
@@ -254,6 +246,7 @@ function Start-PTM {
     }
     Clear-Host
 }
+
 
 function Get-PTMProfile {
     [CmdletBinding()]
