@@ -10,12 +10,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Parse module with PowerShell
+      - name: Parse PowerShell sources and import module
         shell: pwsh
         run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'PowerShell/PTM.psm1'), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Format-List | Out-String | Write-Error; exit 1 }
+          $files = @('PowerShell/PTM.psm1', 'PowerShell/PTM.Gui.ps1')
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | Format-List | Out-String | Write-Error; exit 1 }
+          }
           Import-Module ./PowerShell/PTM.psm1 -Force
           if (-not (Get-Command ptm -ErrorAction SilentlyContinue)) { throw 'PTM command was not exported.' }
+          if (-not (Get-Command Show-PTMGui -ErrorAction SilentlyContinue)) { throw 'GUI entry point was not loaded.' }
