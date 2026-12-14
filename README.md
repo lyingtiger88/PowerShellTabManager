@@ -1,44 +1,36 @@
 # PowerShell Tab Manager (PTM)
 
-**A lightweight companion panel for organizing and restoring real PowerShell working sessions.**
+PTM is a companion panel for managing saved working setups in real PowerShell sessions.
 
-## Project origin
+## First implementation
 
-PTM started as a way to save useful PowerShell commands, paths, variables, and working setups. Repeated power outages made the problem more painful: a sudden shutdown could wipe out a prepared working environment. PTM is being built to make those setups easy to preserve and restore.
+- WPF companion panel; it does not replace or fake the terminal.
+- Windows Terminal and classic elevated Windows PowerShell support through the same companion panel.
+- Create, edit, delete, and search saved headers.
+- Explicit Load into session and Run script actions.
+- Adjustable sidebar width and header-card width and height.
+- Collapse to a narrow rail; Ctrl+Shift+Space toggles it while PTM is focused.
+- Local JSON storage under the user's LocalAppData folder with backup copies.
+- PowerShell module registers sessions and receives queued requests at the next prompt. Requests are isolated per registered session.
 
-## Product direction
+## Build
 
-PTM is not intended to be a separate command editor or a replacement terminal. It is a companion panel that works alongside:
+Requires Windows 10/11 and .NET 8 SDK.
 
-- Windows Terminal running Windows PowerShell or PowerShell 7.
-- The classic standalone Windows PowerShell console, including elevated Administrator sessions.
+    dotnet build .\src\PTM\PTM.csproj
+    dotnet run --project .\src\PTM\PTM.csproj
 
-Windows Terminal does not currently provide a public API for injecting an arbitrary custom sidebar into its window. The first release will therefore use a separate companion panel positioned beside the real terminal. The terminal remains the real shell; PTM must not display a fake terminal.
+## Connect a shell
 
-## Planned features
+In each PowerShell session, including an elevated classic console, run:
 
-- Sidebar with searchable saved headers/profiles.
-- Create, rename, edit, duplicate, delete, load, and run profiles.
-- Explicit actions for loading content versus executing commands.
-- PowerShell module for communicating with the active session.
-- Support for ordinary and elevated PowerShell sessions.
-- Adjustable sidebar width.
-- Adjustable width and height for each header item, with global defaults and optional per-item overrides.
-- Font, font size, colors, spacing, and appearance settings.
-- Immediate/debounced autosave and a 10-minute backup cycle.
-- Local JSON storage under the user's AppData directory.
+    Import-Module .\PowerShell\PTM.psm1 -Force
 
-## Current status
+Choose the detected session in PTM, select a profile, then explicitly load or run it. The request is handled at the next PowerShell prompt. PTM itself does not need Administrator privileges.
 
-The repository contains an initial Tkinter prototype. That prototype is not the target product: it behaves like a standalone command editor and does not integrate with the active PowerShell session. It will be replaced by the companion-panel architecture described in [DESIGN.md](DESIGN.md).
+## Current limitations
 
-## Design principles
-
-- Keep the interface small and practical.
-- Never pretend a command was loaded or executed unless the active PowerShell session confirms the connection/action.
-- Do not silently run commands when a profile is merely selected.
-- Keep PTM at normal user privilege where possible; elevated work should happen in the already elevated PowerShell session.
-
-## Documentation
-
-- [UI and integration design](DESIGN.md)
+- The panel is a separate companion window, not an injected Windows Terminal sidebar. Windows Terminal has no public arbitrary-sidebar extension API.
+- The hide shortcut currently works while PTM has keyboard focus.
+- Requests are processed at the next prompt, not while another command is running.
+- This is an initial implementation and still requires Windows build and real-session integration testing.
