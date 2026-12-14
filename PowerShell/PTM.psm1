@@ -147,7 +147,28 @@ function Invoke-PTMProfile {
 
 function Start-PTM {
     [CmdletBinding()]
-    param([ValidateSet('Default','CLI','GUI','Config')][string]$Mode = 'Default')
+    param(
+        [ValidateSet('Default','CLI','GUI','Config')]
+        [string]$Mode = 'Default',
+        [switch]$GUI,
+        [switch]$CLI,
+        [switch]$Config
+    )
+
+    $selectedSwitches = @(
+        if ($GUI) { 'GUI' }
+        if ($CLI) { 'CLI' }
+        if ($Config) { 'Config' }
+    )
+    if ($selectedSwitches.Count -gt 1) {
+        throw 'Choose only one of -GUI, -CLI, or -Config.'
+    }
+    if ($selectedSwitches.Count -eq 1) {
+        if ($Mode -ne 'Default') {
+            throw 'Do not combine -Mode with -GUI, -CLI, or -Config.'
+        }
+        $Mode = $selectedSwitches[0]
+    }
 
     if ($Mode -eq 'Config') {
         $choice = Read-Host 'Default interface: [G]UI or [C]LI'
