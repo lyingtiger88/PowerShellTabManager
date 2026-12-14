@@ -1,71 +1,44 @@
 # PowerShell Tab Manager (PTM)
 
-**A small, practical tool for saving and restoring PowerShell working headers and session setups.**
+**A lightweight companion panel for organizing and restoring real PowerShell working sessions.**
 
-## Why this project exists
+## Project origin
 
-This project started with a familiar frustration: useful PowerShell headers, variables, paths, and helper commands were repeatedly being lost when a terminal session closed unexpectedly. At first, the goal was simply to keep those snippets organized and make them easy to load again.
+PTM started as a way to save useful PowerShell commands, paths, variables, and working setups. Repeated power outages made the problem more painful: a sudden shutdown could wipe out a prepared working environment. PTM is being built to make those setups easy to preserve and restore.
 
-Then came the repeated power outages.
+## Product direction
 
-Losing work because of an unexpected shutdown turned that small annoyance into the final reason to build PowerShell Tab Manager. PTM is intended to keep those working setups safe, easy to restore, and available when they are needed. The recurring power cuts were, ultimately, the excuse that pushed this little tool into existence.
+PTM is not intended to be a separate command editor or a replacement terminal. It is a companion panel that works alongside:
 
-## What PTM aims to do
+- Windows Terminal running Windows PowerShell or PowerShell 7.
+- The classic standalone Windows PowerShell console, including elevated Administrator sessions.
 
-- Save named PowerShell headers/profiles.
-- Browse, create, edit, and delete saved headers.
-- Restore a selected header in PowerShell.
-- Automatically save changes immediately when practical.
-- Run a 10-minute backup check and save any unsaved changes.
-- Keep the data in a simple local JSON file.
+Windows Terminal does not currently provide a public API for injecting an arbitrary custom sidebar into its window. The first release will therefore use a separate companion panel positioned beside the real terminal. The terminal remains the real shell; PTM must not display a fake terminal.
 
-> **Status:** The first Tkinter implementation is now in the repository. It is an initial build and still needs to be run and tested on Windows.
+## Planned features
 
----
+- Sidebar with searchable saved headers/profiles.
+- Create, rename, edit, duplicate, delete, load, and run profiles.
+- Explicit actions for loading content versus executing commands.
+- PowerShell module for communicating with the active session.
+- Support for ordinary and elevated PowerShell sessions.
+- Adjustable sidebar width.
+- Adjustable width and height for each header item, with global defaults and optional per-item overrides.
+- Font, font size, colors, spacing, and appearance settings.
+- Immediate/debounced autosave and a 10-minute backup cycle.
+- Local JSON storage under the user's AppData directory.
 
-## چرا این پروژه ساخته می‌شود؟
+## Current status
 
-ماجرا از یک دردسر ساده شروع شد: سربرگ‌ها، متغیرها، مسیرها و دستورهای کاربردی PowerShell را آماده می‌کردیم، اما با بسته‌شدن ناگهانی ترمینال یا از بین رفتن نشست کاری، دوباره باید همه‌چیز را از نو می‌ساختیم. اول قرار بود فقط یک ابزار کوچک برای ذخیره و بازیابی این دستورات داشته باشیم.
+The repository contains an initial Tkinter prototype. That prototype is not the target product: it behaves like a standalone command editor and does not integrate with the active PowerShell session. It will be replaced by the companion-panel architecture described in [DESIGN.md](DESIGN.md).
 
-اما بعد، قطعی‌های مکرر برق هم به ماجرا اضافه شدند.
+## Design principles
 
-از دست رفتن تنظیمات و دستورهای آماده به‌خاطر خاموشی ناگهانی، این دردسر کوچک را به دلیل نهایی ساخت PowerShell Tab Manager تبدیل کرد. در نهایت، قطعی مکرر برق بهانه‌ای شد تا این ابزار کوچک را بسازیم؛ ابزاری برای اینکه سربرگ‌ها و محیط‌های کاری PowerShell مرتب، قابل بازیابی و امن‌تر نگهداری شوند.
+- Keep the interface small and practical.
+- Never pretend a command was loaded or executed unless the active PowerShell session confirms the connection/action.
+- Do not silently run commands when a profile is merely selected.
+- Keep PTM at normal user privilege where possible; elevated work should happen in the already elevated PowerShell session.
 
-## هدف‌های نسخه اول
+## Documentation
 
-- ذخیره سربرگ‌های PowerShell با نام دلخواه
-- مشاهده، ایجاد، ویرایش و حذف سربرگ‌ها
-- بارگذاری سربرگ انتخاب‌شده در PowerShell
-- ذخیره خودکار تغییرات تا حد امکان، بلافاصله پس از ویرایش
-- بررسی و ذخیره خودکار هر ۱۰ دقیقه برای اطمینان بیشتر
-- نگهداری اطلاعات در یک فایل JSON ساده و محلی
-
-> **وضعیت پروژه:** پیاده‌سازی اولیه با Tkinter در مخزن قرار گرفته است. برنامه هنوز باید روی ویندوز اجرا و آزمایش شود.
-
-## Design principle
-
-Keep it small. PTM is meant to solve one annoying problem without becoming another large software project.
-
-
-## Run the application
-
-Requirements:
-- Windows
-- Python 3.10 or newer
-- PowerShell (Windows PowerShell or PowerShell 7)
-
-No third-party Python packages are required. Tkinter is included with most standard Windows Python installations.
-
-Run:
-
-```powershell
-python main.py
-```
-
-The application stores its data locally in:
-
-```
-%APPDATA%\PowerShellTabManager\profiles.json
-```
-
-A backup copy is maintained as `profiles.json.bak`. PowerShell session scripts are written to the same application's local data folder, not into the repository.
+- [UI and integration design](DESIGN.md)
