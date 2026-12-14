@@ -19,7 +19,7 @@ Losing work because of an unexpected shutdown turned that small annoyance into t
 - Run a 10-minute backup check and save any unsaved changes.
 - Keep the data in a simple local JSON file.
 
-> **Status:** Initial project setup. These are the goals for the first version; features are not implemented yet.
+> **Status:** The first Tkinter implementation is now in the repository. It is an initial build and still needs to be run and tested on Windows.
 
 ---
 
@@ -40,8 +40,32 @@ Losing work because of an unexpected shutdown turned that small annoyance into t
 - بررسی و ذخیره خودکار هر ۱۰ دقیقه برای اطمینان بیشتر
 - نگهداری اطلاعات در یک فایل JSON ساده و محلی
 
-> **وضعیت پروژه:** مخزن تازه ایجاد شده و فعلاً در مرحله راه‌اندازی اولیه است. موارد بالا هدف‌های نسخه اول هستند و هنوز پیاده‌سازی نشده‌اند.
+> **وضعیت پروژه:** پیاده‌سازی اولیه با Tkinter در مخزن قرار گرفته است. برنامه هنوز باید روی ویندوز اجرا و آزمایش شود.
 
 ## Design principle
 
 Keep it small. PTM is meant to solve one annoying problem without becoming another large software project.
+
+
+## Run the application
+
+Requirements:
+- Windows
+- Python 3.10 or newer
+- PowerShell (Windows PowerShell or PowerShell 7)
+
+No third-party Python packages are required. Tkinter is included with most standard Windows Python installations.
+
+Run:
+
+```powershell
+python main.py
+```
+
+The application stores its data locally in:
+
+```
+%APPDATA%\PowerShellTabManager\profiles.json
+```
+
+A backup copy is maintained as `profiles.json.bak`. PowerShell session scripts are written to the same application's local data folder, not into the repository.
